@@ -35,7 +35,7 @@
 
 ## Présentation
 
-L'authentification classique par mot de passe seul ne suffit plus face aux attaques modernes — brute-force, phishing, fuites de bases de données. Ce projet implémente une authentification à **3 facteurs indépendants** : même si un facteur est compromis, les deux autres protègent le compte.
+L'authentification classique par mot de passe seul ne suffit plus face aux attaques modernes — brute-force, phishing, fuites de bases de données qui sont en évolution exponentielle. Ce projet implémente une authentification à **3 facteurs indépendants** : même si un facteur est compromis, les deux autres protègent le compte de l'utilisateur.
 
 L'application est une **Single Page Application (SPA)** sans framework frontend — HTML/CSS/JS pur côté client, Node.js/Express côté serveur. Elle intègre également un **système SIEM** (Security Information and Event Management) léger pour détecter les comportements suspects en temps réel.
 
@@ -68,7 +68,7 @@ Mot de passe brut  →  bcrypt.hash(password, saltRounds)  →  $2b$08$xyz...
 
 ### Facteur 2 — Code OTP TOTP `(ce que tu possèdes)`
 
-Basé sur le standard **TOTP (Time-based One-Time Password)** via la bibliothèque Speakeasy.
+Basé sur le standard **TOTP (Time-based One-Time Password)** via la bibliothèque Speakeasy qui est une librairie compatible à Google Authentificator.
 
 ```
 Inscription                          Connexion
@@ -160,8 +160,8 @@ Une grille de 9 points (3×3) sur laquelle l'utilisateur clique dans un ordre pr
 
 Vérifier les versions :
 ```bash
-node --version
-npm --version
+node --version ou node -v
+npm --version ou npm -v
 ```
 
 ---
@@ -169,8 +169,8 @@ npm --version
 ## Installation
 
 ```bash
-git clone <url-du-repo>
-cd 3fa-speakeasy
+git clone <https://github.com/Wil202/3FA-Auth-/>
+cd 3fa-Auth
 npm install
 ```
 
