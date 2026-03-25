@@ -15,6 +15,7 @@
 - [Présentation](#présentation)
 - [Contexte de sécurité](#contexte-de-sécurité)
 - [Les 3 facteurs d'authentification](#les-3-facteurs-dauthentification)
+- [Diagrammes](#diagrammes)
 - [Architecture du projet](#architecture-du-projet)
 - [Prérequis](#prérequis)
 - [Installation](#installation)
@@ -145,6 +146,195 @@ Grille :              Séquence saisie : [0, 4, 8, 5, 2]
 - Chaque point n'est cliquable **qu'une seule fois** par séquence
 - Le hash stocké est **cryptographiquement irréversible** — impossible de retrouver la séquence originale
 - Le salt aléatoire bcrypt garantit que deux utilisateurs avec le même schéma ont des hashs différents
+
+---
+
+## Diagrammes
+
+### Diagramme 1 — Flux complet 3FA (Séquence)
+
+```mermaid
+sequenceDiagram
+    participant U as Utilisateur (SPA)
+    participant S as Express Server
+    participant DB as node-json-db
+    participant BC as bcrypt
+    participant SP as speakeasy
+    participant LOG as Winston
+    participant SIEM as SIEM Engine
+
+    rect rgb(220, 235, 255)
+        Note over U,SIEM: ── INSCRIPTION ──────────────────────────────────────
+
+        U->>S: POST /api/register {email, password}
+        S->>BC: bcrypt.hash(password, saltRounds)
+        BC-->>S: $2b$08$salt...hash
+        S->>SP: generateSecret({ name: '3FA Speakeasy' })
+        SP-->>S: { base32, otpauth_url }
+        S->>DB: push(/users/uuid, { email, password_hash, temp_secret })
+        S->>LOG: info("Nouvel utilisateur inscrit")
+        S-->>U: { id, secret, otpauth_url }
+
+        Note over U: QR Code généré (qrcodejs CDN)
+        Note over U: Scan avec Google Authenticator → secret stocké app
+
+        U->>S: POST /api/register-schema { userId, sequence:[0,4,8,5,2] }
+        S->>BC: bcrypt.hash("0-4-8-5-2", saltRounds)
+        BC-->>S: $2b$08$salt...schemaHash
+        S->>DB: push(/users/userId, { schemaHash })
+        S-->>U: { message: "Schéma enregistré" }
+    end
+
+    rect rgb(220, 255, 225)
+        Note over U,SIEM: ── CONNEXION 3FA ─────────────────────────────────────
+
+        Note over U: Facteur 1 — Mot de passe
+
+        U->>S: POST /api/login { email, password }
+        S->>DB: getData('/users') → recherche par email
+        S->>BC: bcrypt.compare(password, storedHash)
+
+        alt Mot de passe incorrect
+            S->>SIEM: enregistrer('login_failed', email)
+            S->>LOG: warn("Mot de passe incorrect")
+            S-->>U: 401 { success: false }
+        else Mot de passe correct
+            S->>SIEM: reset('login_failed', email)
+            S->>LOG: info("Facteur 1 OK")
+            S-->>U: 200 { success: true, userId }
+        end
+
+        Note over U: Facteur 2 — Code OTP TOTP
+
+        U->>S: POST /api/verify { userId, token }
+        S->>DB: getData('/users/userId') → temp_secret
+        S->>SP: totp.verify({ secret, token, window:1 })
+
+        alt OTP invalide ou expiré
+            S->>SIEM: enregistrer('otp_failed', userId)
+            S->>LOG: warn("OTP incorrect")
+            S-->>U: 401 { verified: false }
+        else OTP valide
+            S->>SIEM: reset('otp_failed', userId)
+            S->>LOG: info("Facteur 2 OK")
+            S-->>U: 200 { verified: true }
+        end
+
+        Note over U: Facteur 3 — Schéma de points
+
+        U->>S: POST /api/verify-schema { userId, sequence }
+        S->>DB: getData('/users/userId') → schemaHash
+        S->>BC: bcrypt.compare("0-4-8-5-2", schemaHash)
+
+        alt Schéma incorrect
+            S->>SIEM: enregistrer('schema_failed', userId)
+            S->>LOG: warn("Schéma incorrect")
+            S-->>U: 401 { success: false }
+        else Schéma valide
+            S->>SIEM: reset('schema_failed', userId)
+            S->>LOG: info("3FA réussi")
+            S-->>U: 200 { success: true, message: "3FA réussie !" }
+            Note over U: Accès au Dashboard
+        end
+    end
+```
+
+---
+
+### Diagramme 2 — Architecture des composants
+
+```mermaid
+flowchart TD
+    subgraph CLIENT["Couche Présentation — Navigateur SPA"]
+        HTML["index.html\nInscription · Connexion · Dashboard"]
+        LOGS_UI["logs.html\nVisualiseur de logs"]
+        QR["qrcodejs CDN\nGénération QR Code"]
+    end
+
+    subgraph SERVER["Couche Serveur — Express v5"]
+        R1["POST /api/register"]
+        R2["POST /api/register-schema"]
+        R3["POST /api/login"]
+        R4["POST /api/verify"]
+        R5["POST /api/verify-schema"]
+        R6["GET  /api/logs"]
+    end
+
+    subgraph SERVICES["Couche Services"]
+        SCH["schemaService.js\nnormalizeSequence()\nhashSchema()\nverifySchema()"]
+        LOG_SVC["logService.js\nWinston v3\ninfo · warn · error"]
+        SIEM_SVC["siemService.js\nenregistrer(type, cible)\nreset(type, cible)\nfenêtres glissantes"]
+    end
+
+    subgraph DATA["Couche Données"]
+        DB[("myDataBase.json\nnode-json-db\n/users/{uuid}")]
+        LOGFILE["logs/app.log\nFichier persistant"]
+        RULES["siem/rules.json\n5 règles de détection"]
+    end
+
+    subgraph LIBS["Bibliothèques cryptographiques"]
+        BCRYPT["bcrypt\nhash · compare\nsalt 128 bits"]
+        SPEAKEASY["speakeasy\nTOTP RFC 6238\nHMAC-SHA1"]
+        UUID["uuid v4\ngénération ID"]
+    end
+
+    HTML -->|HTTP REST JSON| R1 & R2 & R3 & R4 & R5
+    LOGS_UI -->|HTTP GET| R6
+    HTML --> QR
+
+    R1 & R3 --> BCRYPT
+    R4 --> SPEAKEASY
+    R1 --> UUID
+    R2 & R5 --> SCH
+    SCH --> BCRYPT
+
+    R1 & R2 & R3 & R4 & R5 --> DB
+    R6 --> LOGFILE
+
+    R1 & R2 & R3 & R4 & R5 --> LOG_SVC
+    LOG_SVC --> LOGFILE
+
+    R3 & R4 & R5 --> SIEM_SVC
+    SIEM_SVC --> LOG_SVC
+    SIEM_SVC --> RULES
+```
+
+---
+
+### Diagramme 3 — Moteur SIEM (détection par fenêtre glissante)
+
+```mermaid
+flowchart TD
+    EVT["Événement de sécurité\nenregistrer(type, cible)"]
+
+    EVT --> PUSH["Push timestamp\ndans evenements[type:cible]"]
+    PUSH --> FIND["Recherche règle\ncorrespondante dans rules.json"]
+
+    FIND -->|Aucune règle| SKIP["Ignoré"]
+
+    FIND -->|RULE trouvée| FILTER["Filtrage fenêtre glissante\nrecents = timestamps où\nDate.now() - t ≤ fenetre_ms"]
+
+    FILTER --> COUNT{count ≥ seuil ?}
+
+    COUNT -->|Non| WAIT["Attente\nprochaine tentative"]
+
+    COUNT -->|Oui| LEVEL{Niveau}
+
+    LEVEL -->|HIGH| ALRT_H["SIEM HIGH\nlogger.warn()\nRULE-001 Brute Force MDP\nRULE-002 Attaque OTP"]
+    LEVEL -->|MEDIUM| ALRT_M["SIEM MEDIUM\nlogger.warn()\nRULE-003 Schéma suspect\nRULE-004 Énumération email"]
+    LEVEL -->|LOW| ALRT_L["SIEM LOW\nlogger.info()\nRULE-005 Email existant"]
+
+    ALRT_H & ALRT_M & ALRT_L --> RESET_SIEM["Reset compteur\nevenements[type:cible] = []"]
+    RESET_SIEM --> WAIT
+
+    EVT2["Authentification réussie\nreset(type, cible)"] --> CLEAR["Vidage immédiat\nevenements[type:cible] = []"]
+
+    style ALRT_H fill:#c0392b,color:#fff
+    style ALRT_M fill:#e67e22,color:#fff
+    style ALRT_L fill:#f1c40f,color:#333
+    style EVT fill:#2980b9,color:#fff
+    style EVT2 fill:#27ae60,color:#fff
+```
 
 ---
 
