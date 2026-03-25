@@ -382,7 +382,7 @@
 </div>
 
 <script>
-    var currentUserId = null
+    var currentUserId = sessionStorage.getItem('regUserId') || null
     var currentEmail = null
     var patternInscription = []
     var patternConnexion = []
@@ -497,6 +497,7 @@
         }
 
         currentUserId = data.id
+        sessionStorage.setItem('regUserId', data.id)
         document.getElementById('r-userid').textContent = data.id
         document.getElementById('r-secret').textContent = data.secret
 
@@ -529,6 +530,7 @@
             return
         }
 
+        sessionStorage.removeItem('regUserId')
         goToStep('r-step4')
     }
 
