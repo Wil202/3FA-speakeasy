@@ -7,6 +7,7 @@ const { JsonDB, Config } = require('node-json-db');
 const { hashSchema, verifySchema } = require('./services/schemaService');
 const config = require('./config/config');
 const logger = require('./services/logService');
+const siem = require('./services/siemService');
 
 const app = express();
 app.use(express.json());
@@ -28,6 +29,7 @@ app.post('/api/register', async (req, res) => {
         for (const key in existingUsers) {
             if (existingUsers[key].email === email) {
                 logger.warn('Tentative inscription avec email déjà utilisé : ' + email)
+                siem.enregistrer('register_duplicate', email)
                 return res.status(400).json({ message: 'Cet email est déjà utilisé' });
             }
         }
@@ -84,14 +86,17 @@ app.post('/api/login', async (req, res) => {
             }
         }
         if (!user) {
+            siem.enregistrer('email_not_found', email)
             return res.status(401).json({ success: false, message: 'Email introuvable' });
         }
         const match = await bcrypt.compare(password, user.password);
         if (match) {
             logger.info('Facteur 1 OK : ' + email)
+            siem.reset('login_failed', email)
             res.json({ success: true, userId: user.id });
         } else {
             logger.warn('Mot de passe incorrect pour : ' + email)
+            siem.enregistrer('login_failed', email)
             res.status(401).json({ success: false, message: 'Mot de passe incorrect' });
         }
     } catch (error) {
@@ -118,9 +123,11 @@ app.post('/api/verify', async (req, res) => {
 
         if (verified) {
             logger.info('Facteur 2 OK : OTP validé pour ' + userId)
+            siem.reset('otp_failed', userId)
             res.json({ verified: true });
         } else {
             logger.warn('OTP incorrect pour ' + userId)
+            siem.enregistrer('otp_failed', userId)
             res.status(401).json({ verified: false, message: 'Code OTP incorrect ou expiré' });
         }
     } catch (error) {
@@ -142,9 +149,11 @@ app.post('/api/verify-schema', async (req, res) => {
         const isValid = await verifySchema(sequence, user.schemaHash);
         if (isValid) {
             logger.info('3FA réussi pour ' + userId)
+            siem.reset('schema_failed', userId)
             res.json({ success: true, message: 'Authentification 3FA réussie !' });
         } else {
             logger.warn('Schéma incorrect pour ' + userId)
+            siem.enregistrer('schema_failed', userId)
             res.status(401).json({ success: false, message: 'Schéma incorrect' });
         }
     } catch (error) {
@@ -164,4 +173,8 @@ app.get('/api/logs', (req, res) => {
     res.json({ logs: lines.reverse() })
 })
 
-app.listen(PORT, () => console.log(`Serveur wilfried sur le port ${PORT}`));
+if (require.main === module) {
+    app.listen(PORT, () => console.log(`Serveur wilfried démarré sur le port ${PORT}`))
+}
+
+module.exports = app

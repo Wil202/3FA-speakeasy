@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    container_name: 3fa-speakeasy
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - SALT_ROUNDS=8
+    volumes:
+      - ./logs:/app/logs
+      - ./myDataBase.json:/app/myDataBase.json
+    restart: unless-stopped

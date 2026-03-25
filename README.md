@@ -1,19 +1,29 @@
 # 3FA Speakeasy
 
-Projet Bachelor 3 — Application web d'authentification à **triple facteur (3FA)** développée avec Node.js et Express.js.
+> Application web d'authentification à **triple facteur (3FA)** — Projet Bachelor 3
+
+[![Node.js](https://img.shields.io/badge/Node.js-v18+-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
+[![Express](https://img.shields.io/badge/Express-v5-000000?style=flat-square&logo=express&logoColor=white)](https://expressjs.com)
+[![Jest](https://img.shields.io/badge/Tests-Jest-C21325?style=flat-square&logo=jest&logoColor=white)](https://jestjs.io)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docker.com)
+[![License](https://img.shields.io/badge/Licence-ISC-blue?style=flat-square)](LICENSE)
 
 ---
 
 ## Sommaire
 
 - [Présentation](#présentation)
-- [Les 3 facteurs](#les-3-facteurs)
+- [Les 3 facteurs d'authentification](#les-3-facteurs-dauthentification)
+- [Architecture du projet](#architecture-du-projet)
 - [Prérequis](#prérequis)
 - [Installation](#installation)
 - [Lancement](#lancement)
+- [Docker](#docker)
 - [Structure du projet](#structure-du-projet)
 - [API — Endpoints](#api--endpoints)
 - [Flux complets](#flux-complets)
+- [Système SIEM](#système-siem)
+- [Tests](#tests)
 - [Base de données](#base-de-données)
 - [Logs](#logs)
 - [Variables d'environnement](#variables-denvironnement)
@@ -25,44 +35,119 @@ Projet Bachelor 3 — Application web d'authentification à **triple facteur (3F
 
 ## Présentation
 
-L'authentification classique par mot de passe seul ne suffit plus face aux attaques modernes (brute-force, phishing, fuite de base de données). Ce projet implémente une authentification à **3 facteurs indépendants** : même si un facteur est compromis, les deux autres protègent le compte.
+L'authentification classique par mot de passe seul ne suffit plus face aux attaques modernes — brute-force, phishing, fuites de bases de données. Ce projet implémente une authentification à **3 facteurs indépendants** : même si un facteur est compromis, les deux autres protègent le compte.
 
-L'application est une **Single Page Application (SPA)** sans framework frontend — HTML/CSS/JS pur côté client, Node.js/Express côté serveur.
+L'application est une **Single Page Application (SPA)** sans framework frontend — HTML/CSS/JS pur côté client, Node.js/Express côté serveur. Elle intègre également un **système SIEM** (Security Information and Event Management) léger pour détecter les comportements suspects en temps réel.
+
+### Fonctionnalités clés
+
+- Authentification séquentielle en 3 étapes indépendantes
+- Hachage bcrypt pour les mots de passe **et** le schéma de points
+- Code OTP TOTP compatible Google Authenticator / Authy
+- Grille de points 3×3 — mot de passe gestuel unique
+- Détection d'intrusion (SIEM) avec règles configurables
+- Système de logs Winston — terminal + fichier persistant
+- Interface de visualisation des logs en temps réel
+- Déploiement Docker ready
 
 ---
 
-## Les 3 facteurs
+## Les 3 facteurs d'authentification
 
-### Facteur 1 — Mot de passe (ce que tu sais)
+### Facteur 1 — Mot de passe `(ce que tu sais)`
 
-Le mot de passe est haché avec **bcrypt** avant d'être stocké. bcrypt est un algorithme de hachage intentionnellement lent qui intègre un salt aléatoire à chaque hash, ce qui le rend résistant aux attaques par rainbow table et brute-force.
+Le mot de passe est haché avec **bcrypt** avant d'être stocké. bcrypt est un algorithme intentionnellement lent qui intègre un salt aléatoire à chaque hash, le rendant résistant aux attaques par rainbow table et brute-force.
 
 ```
 Mot de passe brut  →  bcrypt.hash(password, saltRounds)  →  $2b$08$xyz...
 ```
 
-À la connexion, `bcrypt.compare()` recalcule le hash et compare — le mot de passe en clair n'est jamais stocké nulle part.
+À la connexion, `bcrypt.compare()` recalcule et compare — le mot de passe en clair n'est **jamais stocké**.
 
-### Facteur 2 — Code OTP TOTP (ce que tu possèdes)
+---
+
+### Facteur 2 — Code OTP TOTP `(ce que tu possèdes)`
 
 Basé sur le standard **TOTP (Time-based One-Time Password)** via la bibliothèque Speakeasy.
 
-Fonctionnement :
-1. À l'inscription, le serveur génère un secret unique en base32 par utilisateur
-2. Ce secret est encodé dans une URL `otpauth://` affichée en QR code
-3. L'utilisateur scanne avec Google Authenticator ou Authy
-4. L'appli mobile génère un code à 6 chiffres qui change toutes les **30 secondes**
-5. À la connexion, `speakeasy.totp.verify()` vérifie le code avec `window: 1` (tolérance ±30 secondes pour les décalages d'horloge)
+```
+Inscription                          Connexion
+─────────────────────────────        ──────────────────────────────
+1. Serveur génère secret base32  →   1. App mobile lit l'horloge
+2. Encode en URL otpauth://      →   2. Calcule HMAC-SHA1(secret, time/30)
+3. Affiche QR code               →   3. Génère code 6 chiffres
+4. Utilisateur scanne avec app   →   4. speakeasy.totp.verify() ± 30s
+```
 
-### Facteur 3 — Schéma de points (ce que tu es)
+- Le code change toutes les **30 secondes**
+- `window: 1` tolère ±30 secondes de décalage d'horloge
+- Compatible **Google Authenticator**, **Authy**, **Microsoft Authenticator**
 
-Une grille de 9 points (3×3) sur laquelle l'utilisateur clique dans un ordre précis.
+---
 
-Fonctionnement :
-1. La séquence cliquée `[0, 4, 8, 5, 2]` est convertie en string `"0-4-8-5-2"`
-2. Cette string est hachée avec bcrypt et stockée en base
-3. À la connexion, la séquence soumise est normalisée et comparée au hash stocké via `bcrypt.compare()`
-4. Minimum **4 points** requis
+### Facteur 3 — Schéma de points `(ce que tu es)`
+
+Une grille de 9 points (3×3) sur laquelle l'utilisateur clique dans un ordre précis — similaire au schéma de déverrouillage Android, mais haché côté serveur.
+
+```
+┌───┬───┬───┐
+│ 0 │ 1 │ 2 │
+├───┼───┼───┤    Exemple de séquence : [0, 4, 8, 5, 2]
+│ 3 │ 4 │ 5 │    → normalisée en string : "0-4-8-5-2"
+├───┼───┼───┤    → hachée avec bcrypt et stockée
+│ 6 │ 7 │ 8 │    → vérifiée via bcrypt.compare()
+└───┴───┴───┘
+```
+
+- Minimum **4 points** requis
+- L'ordre cliqué est crucial — `[0,4,8]` ≠ `[8,4,0]`
+- Le hash stocké ne permet pas de retrouver la séquence originale
+
+---
+
+## Architecture du projet
+
+```
+┌─────────────────────────────────────────────────────┐
+│                   NAVIGATEUR (SPA)                   │
+│  index.html — Inscription / Connexion / Dashboard    │
+│  logs.html  — Visualisation des logs en temps réel   │
+└──────────────────────┬──────────────────────────────┘
+                       │ HTTP / REST API
+┌──────────────────────▼──────────────────────────────┐
+│                  EXPRESS SERVER (index.js)            │
+│                                                       │
+│  POST /api/register        → Facteur 1 inscription   │
+│  POST /api/register-schema → Facteur 3 inscription   │
+│  POST /api/login           → Facteur 1 vérification  │
+│  POST /api/verify          → Facteur 2 vérification  │
+│  POST /api/verify-schema   → Facteur 3 vérification  │
+│  GET  /api/logs            → Lecture des logs        │
+└──┬──────────────┬──────────────────────┬────────────┘
+   │              │                      │
+   ▼              ▼                      ▼
+┌──────┐    ┌──────────────┐    ┌────────────────┐
+│bcrypt│    │  speakeasy   │    │  schemaService │
+│uuid  │    │  (TOTP/OTP)  │    │  (normalise,   │
+│      │    │              │    │   hash, verify)│
+└──────┘    └──────────────┘    └────────────────┘
+   │                                    │
+   ▼                                    ▼
+┌──────────────────┐         ┌─────────────────────┐
+│  node-json-db    │         │    logService        │
+│  myDataBase.json │         │    (Winston)         │
+│                  │         │    ├── terminal      │
+│  /users/{uuid}   │         │    └── logs/app.log  │
+│    email         │         └─────────────────────┘
+│    password hash │                    │
+│    OTP secret    │                    ▼
+│    schema hash   │         ┌─────────────────────┐
+└──────────────────┘         │    siemService       │
+                             │    (détection SIEM)  │
+                             │    rules.json        │
+                             │    dashboard.json    │
+                             └─────────────────────┘
+```
 
 ---
 
@@ -70,9 +155,10 @@ Fonctionnement :
 
 - **Node.js** v18 ou supérieur
 - **npm** v8 ou supérieur
-- **Google Authenticator** ou **Authy** installé sur un smartphone
+- **Google Authenticator** ou **Authy** sur smartphone
+- **Docker** + **Docker Compose** *(optionnel — pour le déploiement conteneurisé)*
 
-Vérifier les versions installées :
+Vérifier les versions :
 ```bash
 node --version
 npm --version
@@ -82,15 +168,13 @@ npm --version
 
 ## Installation
 
-Cloner le dépôt et installer les dépendances :
-
 ```bash
 git clone <url-du-repo>
 cd 3fa-speakeasy
 npm install
 ```
 
-Créer le fichier `.env` à la racine du projet :
+Créer le fichier `.env` à la racine :
 
 ```bash
 PORT=5000
@@ -103,16 +187,65 @@ SALT_ROUNDS=8
 
 ## Lancement
 
+### Mode développement (avec rechargement automatique)
+
 ```bash
 npm start
 ```
 
 Le terminal affiche :
 ```
-Serveur wilfried sur le port 5000
+Serveur wilfried démarré sur le port 5000
 ```
 
 Ouvrir `http://localhost:5000` dans le navigateur.
+
+### Mode production
+
+```bash
+node index.js
+```
+
+---
+
+## Docker
+
+Le projet est entièrement conteneurisé et prêt pour Docker.
+
+### Lancer avec Docker Compose (recommandé)
+
+```bash
+docker-compose up --build
+```
+
+L'application est accessible sur `http://localhost:5000`.
+
+Les **logs** et la **base de données** sont montés en volumes — les données persistent entre les redémarrages du conteneur.
+
+### Lancer manuellement avec Docker
+
+```bash
+# Build de l'image
+docker build -t 3fa-speakeasy .
+
+# Lancer le conteneur
+docker run -p 5000:5000 \
+  -e PORT=5000 \
+  -e SALT_ROUNDS=8 \
+  -v $(pwd)/logs:/app/logs \
+  -v $(pwd)/myDataBase.json:/app/myDataBase.json \
+  3fa-speakeasy
+```
+
+### Variables d'environnement Docker
+
+Les variables sont configurées directement dans `docker-compose.yml` :
+
+```yaml
+environment:
+  - PORT=5000
+  - SALT_ROUNDS=8
+```
 
 ---
 
@@ -122,23 +255,35 @@ Ouvrir `http://localhost:5000` dans le navigateur.
 3fa-speakeasy/
 │
 ├── config/
-│   └── config.js            Paramètres centralisés via dotenv
+│   └── config.js                Paramètres centralisés via dotenv
 │
 ├── services/
-│   ├── schemaService.js     Normalisation, hash et vérification du schéma
-│   └── logService.js        Logger Winston (terminal + fichier)
+│   ├── schemaService.js         Normalisation, hash et vérification du schéma de points
+│   ├── logService.js            Logger Winston (terminal + fichier)
+│   └── siemService.js           Moteur de détection SIEM (règles, fenêtres, alertes)
+│
+├── siem/
+│   ├── rules.json               Règles de détection (seuils, fenêtres, niveaux)
+│   └── dashboard.json           Configuration des widgets de surveillance
 │
 ├── public/
-│   ├── index.html           Interface principale (inscription + connexion + dashboard)
-│   └── logs.html            Page de visualisation des logs
+│   ├── index.html               Interface principale (inscription + connexion + dashboard)
+│   └── logs.html                Visualiseur de logs temps réel
+│
+├── tests/
+│   ├── api.test.js              Tests d'intégration — tous les endpoints REST
+│   └── schemaService.test.js    Tests unitaires — normalisation, hash, vérification
 │
 ├── logs/
-│   └── app.log              Historique des logs (généré automatiquement)
+│   └── app.log                  Historique des logs (généré automatiquement)
 │
-├── index.js                 Serveur Express — toutes les routes API
-├── myDataBase.json          Base de données JSON locale (node-json-db)
-├── .env                     Variables d'environnement (non commité)
+├── index.js                     Serveur Express — toutes les routes API
+├── myDataBase.json              Base de données JSON locale (node-json-db)
+├── Dockerfile                   Image Docker Node.js Alpine
+├── docker-compose.yml           Orchestration avec volumes persistants
+├── .env                         Variables d'environnement (non commité)
 ├── .gitignore
+├── .dockerignore
 ├── package.json
 └── README.md
 ```
@@ -148,7 +293,7 @@ Ouvrir `http://localhost:5000` dans le navigateur.
 ## API — Endpoints
 
 ### `GET /api`
-Vérification que le serveur tourne.
+Vérification que le serveur est opérationnel.
 
 **Réponse :**
 ```json
@@ -158,7 +303,7 @@ Vérification que le serveur tourne.
 ---
 
 ### `POST /api/register`
-Créer un nouveau compte utilisateur.
+Créer un nouveau compte utilisateur (Facteur 1 — inscription).
 
 **Corps de la requête :**
 ```json
@@ -168,34 +313,36 @@ Créer un nouveau compte utilisateur.
 }
 ```
 
-**Réponse succès (200) :**
+**Réponse succès `200` :**
 ```json
 {
-  "id": "uuid-généré",
-  "secret": "BASE32SECRET",
-  "otpauth_url": "otpauth://totp/3FA%20Speakeasy:..."
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "secret": "JBSWY3DPEHPK3PXP",
+  "otpauth_url": "otpauth://totp/3FA%20Speakeasy:utilisateur%40exemple.com?secret=..."
 }
 ```
 
-**Erreurs possibles :**
-- `400` — Email invalide
-- `400` — Email déjà utilisé
-- `500` — Erreur serveur
+**Erreurs :**
+| Code | Message |
+|------|---------|
+| `400` | Email invalide |
+| `400` | Cet email est déjà utilisé |
+| `500` | Erreur serveur |
 
 ---
 
 ### `POST /api/register-schema`
-Enregistrer le schéma de points après l'inscription.
+Enregistrer le schéma de points après l'inscription (Facteur 3 — inscription).
 
 **Corps de la requête :**
 ```json
 {
-  "userId": "uuid-de-lutilisateur",
+  "userId": "550e8400-e29b-41d4-a716-446655440000",
   "sequence": [0, 4, 8, 5, 2]
 }
 ```
 
-**Réponse succès (200) :**
+**Réponse succès `200` :**
 ```json
 { "message": "Schéma enregistré" }
 ```
@@ -203,7 +350,7 @@ Enregistrer le schéma de points après l'inscription.
 ---
 
 ### `POST /api/login`
-Vérifier l'email et le mot de passe (facteur 1).
+Vérifier l'email et le mot de passe (Facteur 1 — connexion).
 
 **Corps de la requête :**
 ```json
@@ -213,68 +360,75 @@ Vérifier l'email et le mot de passe (facteur 1).
 }
 ```
 
-**Réponse succès (200) :**
+**Réponse succès `200` :**
 ```json
-{ "success": true, "userId": "uuid-de-lutilisateur" }
+{ "success": true, "userId": "550e8400-e29b-41d4-a716-446655440000" }
 ```
 
-**Erreurs possibles :**
-- `401` — Email introuvable
-- `401` — Mot de passe incorrect
+**Erreurs :**
+| Code | Message | SIEM déclenché |
+|------|---------|----------------|
+| `401` | Email introuvable | `email_not_found` |
+| `401` | Mot de passe incorrect | `login_failed` |
 
 ---
 
 ### `POST /api/verify`
-Vérifier le code OTP (facteur 2).
+Vérifier le code OTP TOTP (Facteur 2 — connexion).
 
 **Corps de la requête :**
 ```json
 {
-  "userId": "uuid-de-lutilisateur",
+  "userId": "550e8400-e29b-41d4-a716-446655440000",
   "token": "123456"
 }
 ```
 
-**Réponse succès (200) :**
+**Réponse succès `200` :**
 ```json
 { "verified": true }
 ```
 
-**Erreur :**
-- `401` — Code OTP incorrect ou expiré
+**Erreurs :**
+| Code | Message | SIEM déclenché |
+|------|---------|----------------|
+| `401` | Code OTP incorrect ou expiré | `otp_failed` |
 
 ---
 
 ### `POST /api/verify-schema`
-Vérifier le schéma de points (facteur 3).
+Vérifier le schéma de points (Facteur 3 — connexion).
 
 **Corps de la requête :**
 ```json
 {
-  "userId": "uuid-de-lutilisateur",
+  "userId": "550e8400-e29b-41d4-a716-446655440000",
   "sequence": [0, 4, 8, 5, 2]
 }
 ```
 
-**Réponse succès (200) :**
+**Réponse succès `200` :**
 ```json
 { "success": true, "message": "Authentification 3FA réussie !" }
 ```
 
-**Erreur :**
-- `401` — Schéma incorrect
+**Erreurs :**
+| Code | Message | SIEM déclenché |
+|------|---------|----------------|
+| `401` | Schéma incorrect | `schema_failed` |
 
 ---
 
 ### `GET /api/logs`
-Récupérer l'historique des logs applicatifs (du plus récent au plus ancien).
+Récupérer l'historique des logs (du plus récent au plus ancien).
 
-**Réponse :**
+**Réponse `200` :**
 ```json
 {
   "logs": [
-    "[2026-03-25 14:32:30] [INFO] 3FA réussi pour uuid-...",
-    "[2026-03-25 14:32:15] [INFO] Facteur 2 OK : OTP validé pour uuid-..."
+    "[2026-03-25 14:32:30] [INFO] 3FA réussi pour 550e8400-...",
+    "[2026-03-25 14:32:20] [INFO] Facteur 2 OK : OTP validé pour 550e8400-...",
+    "[2026-03-25 14:32:10] [INFO] Facteur 1 OK : utilisateur@exemple.com"
   ]
 }
 ```
@@ -286,57 +440,171 @@ Récupérer l'historique des logs applicatifs (du plus récent au plus ancien).
 ### Inscription (3 étapes)
 
 ```
-Etape 1 : Email + mot de passe
-          ↓ POST /api/register
-          ← reçoit id, secret, otpauth_url
-
-Etape 2 : QR code généré avec otpauth_url
-          → Scanner avec Google Authenticator
-
-Etape 3 : Dessiner le schéma de points (min. 4 points)
-          ↓ POST /api/register-schema
-          ← Schéma haché et sauvegardé
+┌──────────────────────────────────────────────────────────────────┐
+│                        INSCRIPTION                               │
+├──────────────────────────────────────────────────────────────────┤
+│                                                                  │
+│  Étape 1 — Email + Mot de passe                                  │
+│  ┌──────────────┐   POST /api/register   ┌──────────────────┐   │
+│  │  Formulaire  │ ─────────────────────► │  Hachage bcrypt  │   │
+│  │  email       │                        │  Génération OTP  │   │
+│  │  password    │ ◄───────────────────── │  secret base32   │   │
+│  └──────────────┘   id + secret + URL    └──────────────────┘   │
+│                                                                  │
+│  Étape 2 — QR Code OTP                                           │
+│  ┌──────────────┐                                                │
+│  │  QR Code     │  ← otpauth_url encodée en QR                  │
+│  │  affiché     │  → Scanner avec Google Authenticator / Authy  │
+│  └──────────────┘                                                │
+│                                                                  │
+│  Étape 3 — Schéma de points                                      │
+│  ┌──────────────┐  POST /api/register-schema  ┌──────────────┐  │
+│  │  Grille 3×3  │ ──────────────────────────► │ Hash bcrypt  │  │
+│  │  min 4 pts   │ ◄────────────────────────── │ stocké en DB │  │
+│  └──────────────┘       Schéma enregistré      └──────────────┘  │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
-### Connexion (3 facteurs)
+### Connexion (3 facteurs séquentiels)
 
 ```
-Facteur 1 : Email + mot de passe
-            ↓ POST /api/login
-            ← reçoit userId
+┌──────────────────────────────────────────────────────────────────┐
+│                         CONNEXION                                │
+├──────────────────────────────────────────────────────────────────┤
+│                                                                  │
+│  Facteur 1 — Mot de passe                          [●  ○  ○]    │
+│  ┌──────────────┐   POST /api/login    ┌──────────────────────┐ │
+│  │ email        │ ──────────────────► │ bcrypt.compare()     │ │
+│  │ password     │ ◄─────────────────── │ → userId si OK       │ │
+│  └──────────────┘      success + userId └──────────────────────┘ │
+│                                                                  │
+│  Facteur 2 — Code OTP                              [●  ●  ○]    │
+│  ┌──────────────┐   POST /api/verify   ┌──────────────────────┐ │
+│  │ Code 6 chif. │ ──────────────────► │ speakeasy.totp       │ │
+│  │ (app mobile) │ ◄─────────────────── │ .verify() ± 30s      │ │
+│  └──────────────┘      verified: true  └──────────────────────┘ │
+│                                                                  │
+│  Facteur 3 — Schéma de points                      [●  ●  ●]    │
+│  ┌──────────────┐  POST /api/verify-schema ┌────────────────┐   │
+│  │ Grille 3×3   │ ──────────────────────► │ bcrypt.compare │   │
+│  │ même ordre   │ ◄────────────────────── │ vs hash stocké │   │
+│  └──────────────┘    3FA réussi → Dashboard └────────────────┘  │
+└──────────────────────────────────────────────────────────────────┘
+```
 
-Facteur 2 : Code OTP à 6 chiffres (depuis l'appli mobile)
-            ↓ POST /api/verify
-            ← verified: true
+---
 
-Facteur 3 : Reproduire le schéma de points dans le même ordre
-            ↓ POST /api/verify-schema
-            ← success: true → accès au dashboard
+## Système SIEM
+
+Le projet intègre un **SIEM léger** (Security Information and Event Management) capable de détecter des comportements suspects en temps réel, sans dépendance externe.
+
+### Fonctionnement
+
+Chaque événement de sécurité est enregistré avec un horodatage. Le moteur compare le nombre d'occurrences sur une **fenêtre temporelle glissante** par rapport aux seuils définis dans `siem/rules.json`. Si un seuil est dépassé, une alerte est émise dans les logs.
+
+```
+Événement (ex: login_failed pour test@gmail.com)
+    │
+    ▼
+evenements["login_failed:test@gmail.com"].push(timestamp)
+    │
+    ▼
+Filtrage fenêtre glissante (300s) → [t1, t2, t3]
+    │
+    ▼
+count >= seuil (3) ? → [SIEM][HIGH] RULE-001 — Brute Force mot de passe
+```
+
+### Règles de détection
+
+| ID | Règle | Événement | Seuil | Fenêtre | Niveau |
+|----|-------|-----------|-------|---------|--------|
+| RULE-001 | Brute Force mot de passe | `login_failed` | 3 tentatives | 5 min | HIGH |
+| RULE-002 | Attaque OTP | `otp_failed` | 3 tentatives | 2 min | HIGH |
+| RULE-003 | Tentatives schéma suspectes | `schema_failed` | 3 tentatives | 2 min | MEDIUM |
+| RULE-004 | Énumération d'emails | `email_not_found` | 5 tentatives | 5 min | MEDIUM |
+| RULE-005 | Inscription avec email existant | `register_duplicate` | 3 tentatives | 5 min | LOW |
+
+### Exemple d'alerte SIEM dans les logs
+
+```
+[2026-03-25 14:45:03] [WARN] [SIEM][HIGH] RULE-001 — Brute Force mot de passe | cible: attaquant@exemple.com | occurrences: 3
+[2026-03-25 14:47:22] [WARN] [SIEM][HIGH] RULE-002 — Attaque OTP | cible: 550e8400-... | occurrences: 3
+```
+
+Les compteurs se **réinitialisent automatiquement** après une authentification réussie.
+
+---
+
+## Tests
+
+Le projet dispose d'une suite de tests complète couvrant les endpoints REST et la logique métier.
+
+### Lancer les tests
+
+```bash
+npm test
+```
+
+### Lancer avec couverture de code
+
+```bash
+npm test -- --coverage
+```
+
+### Tests disponibles
+
+**`tests/api.test.js`** — Tests d'intégration (Supertest)
+| Suite | Cas testés |
+|-------|-----------|
+| `GET /api` | Réponse de bienvenue |
+| `POST /api/register` | Inscription valide, email invalide, email dupliqué, corps vide |
+| `POST /api/register-schema` | Schéma valide, userId manquant, séquence manquante |
+| `POST /api/login` | Identifiants corrects, mauvais mot de passe, email inconnu, champs manquants |
+| `POST /api/verify` | Token invalide, userId manquant, token manquant |
+| `POST /api/verify-schema` | Bon schéma, mauvais schéma, userId manquant |
+| `GET /api/logs` | Tableau de logs retourné |
+
+**`tests/schemaService.test.js`** — Tests unitaires
+| Suite | Cas testés |
+|-------|-----------|
+| `normalizeSequence` | Conversion en string, 4 points minimum, erreurs sur tableau court / vide / null |
+| `hashSchema` | Hash bcrypt valide, salt aléatoire (deux hashs différents), erreur si séquence courte |
+| `verifySchema` | Séquence correcte, séquence incorrecte, ordre différent, séquence trop courte |
+
+### Exemple de résultat
+
+```
+ PASS  tests/schemaService.test.js
+ PASS  tests/api.test.js
+
+Test Suites: 2 passed, 2 total
+Tests:       24 passed, 24 total
 ```
 
 ---
 
 ## Base de données
 
-Le projet utilise `node-json-db` — une base de données stockée localement dans `myDataBase.json`. Adapté pour un projet de démonstration, pas besoin d'installer MongoDB ou PostgreSQL.
+Le projet utilise `node-json-db` — une base de données stockée dans `myDataBase.json`. Aucune installation de MongoDB ou PostgreSQL n'est nécessaire.
 
 Structure d'un utilisateur stocké :
 
 ```json
 {
   "users": {
-    "uuid-généré": {
-      "id": "uuid-généré",
+    "550e8400-e29b-41d4-a716-446655440000": {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
       "email": "utilisateur@exemple.com",
       "password": "$2b$08$hashedpassword...",
-      "temp_secret": "BASE32SECRETKEY",
+      "temp_secret": "JBSWY3DPEHPK3PXP",
       "schemaHash": "$2b$08$hashedschema..."
     }
   }
 }
 ```
 
-> `password` et `schemaHash` sont toujours hachés — jamais de données sensibles en clair.
+> `password` et `schemaHash` sont toujours hachés — **aucune donnée sensible en clair**.
 
 ---
 
@@ -344,20 +612,30 @@ Structure d'un utilisateur stocké :
 
 Les logs sont gérés par **Winston** et écrits en deux endroits simultanément :
 
-- **Terminal** — visible en temps réel pendant l'exécution du serveur
+- **Terminal** — visible en temps réel pendant l'exécution
 - **`logs/app.log`** — fichier persistant, conservé entre les redémarrages
 
-Format des logs :
+### Format
+
 ```
 [2026-03-25 14:32:01] [INFO]  Nouvel utilisateur inscrit : test@gmail.com
 [2026-03-25 14:32:10] [INFO]  Facteur 1 OK : test@gmail.com
-[2026-03-25 14:32:20] [INFO]  Facteur 2 OK : OTP validé pour uuid-...
-[2026-03-25 14:32:30] [INFO]  3FA réussi pour uuid-...
+[2026-03-25 14:32:20] [INFO]  Facteur 2 OK : OTP validé pour 550e8400-...
+[2026-03-25 14:32:30] [INFO]  3FA réussi pour 550e8400-...
 [2026-03-25 14:35:00] [WARN]  Mot de passe incorrect pour : test@gmail.com
-[2026-03-25 14:35:10] [WARN]  OTP incorrect pour uuid-...
+[2026-03-25 14:35:10] [WARN]  OTP incorrect pour 550e8400-...
+[2026-03-25 14:45:03] [WARN]  [SIEM][HIGH] RULE-001 — Brute Force mot de passe | cible: test@gmail.com
 ```
 
-Les logs sont aussi consultables depuis l'interface web via le bouton **"Voir les logs"** sur le dashboard (page `logs.html`).
+### Niveaux de log
+
+| Niveau | Couleur dans l'UI | Cas |
+|--------|-------------------|-----|
+| `INFO` | Bleu | Événements normaux (inscription, connexion réussie) |
+| `WARN` | Jaune | Échecs d'authentification, alertes SIEM |
+| `ERROR` | Rouge | Erreurs serveur inattendues |
+
+Les logs sont consultables depuis l'interface web via le bouton **"Voir les logs"** sur le dashboard (page `logs.html`).
 
 ---
 
@@ -368,34 +646,54 @@ Les logs sont aussi consultables depuis l'interface web via le bouton **"Voir le
 | `PORT` | Port d'écoute du serveur | `5000` |
 | `SALT_ROUNDS` | Nombre de rounds bcrypt | `10` |
 
-`SALT_ROUNDS` à 8 est suffisant pour un environnement de développement/démo. En production, 12 est recommandé.
+> `SALT_ROUNDS=8` est suffisant pour un environnement de développement/démo.
+> En production, **12 est recommandé** (coût CPU supérieur, sécurité renforcée).
 
 ---
 
 ## Sécurité
 
-- Les mots de passe ne sont **jamais stockés en clair** — bcrypt avec salt aléatoire
-- Le schéma de points est **haché de manière irréversible** — impossible de retrouver la séquence depuis le hash
-- Les codes OTP **expirent toutes les 30 secondes** — usage unique
-- L'email est **unique** — vérification à l'inscription pour éviter les doublons
-- Le fichier `.env` est **exclu du versioning** via `.gitignore`
-- Le dossier `logs/` est **exclu du versioning** pour ne pas exposer les traces d'activité
+| Mesure | Implémentation |
+|--------|---------------|
+| Mots de passe hachés | bcrypt avec salt aléatoire — irréversible |
+| Schéma de points haché | bcrypt — impossible de retrouver la séquence depuis le hash |
+| OTP à usage unique | Codes TOTP expirant toutes les 30 secondes |
+| Email unique | Vérification à l'inscription — pas de comptes dupliqués |
+| Variables sensibles | `.env` exclu du versioning via `.gitignore` |
+| Logs protégés | Dossier `logs/` exclu du versioning |
+| Détection d'attaques | SIEM intégré — brute-force, enumeration, OTP flooding |
+| Réinitialisation auto | Compteurs SIEM remis à zéro après succès |
 
 ---
 
 ## Technologies
 
+### Backend
+
 | Bibliothèque | Version | Rôle |
 |---|---|---|
-| express | ^5.2.1 | Framework web HTTP |
-| speakeasy | ^2.0.0 | Génération et vérification TOTP |
-| bcrypt | ^6.0.0 | Hachage sécurisé |
-| uuid | ^13.0.0 | Génération d'identifiants uniques |
-| node-json-db | ^2.6.0 | Base de données JSON locale |
-| dotenv | ^16.0.0 | Variables d'environnement |
-| winston | ^3.0.0 | Système de logs |
-| nodemon | ^3.1.14 | Rechargement automatique (dev) |
-| qrcodejs (CDN) | 1.0.0 | Génération du QR code côté client |
+| `express` | ^5.2.1 | Framework web HTTP |
+| `speakeasy` | ^2.0.0 | Génération et vérification TOTP/OTP |
+| `bcrypt` | ^6.0.0 | Hachage sécurisé (mots de passe + schéma) |
+| `uuid` | ^9.0.1 | Génération d'identifiants uniques |
+| `node-json-db` | ^2.6.0 | Base de données JSON locale |
+| `dotenv` | ^17.3.1 | Variables d'environnement |
+| `winston` | ^3.19.0 | Système de logs multi-transport |
+
+### Frontend
+
+| Bibliothèque | Source | Rôle |
+|---|---|---|
+| `qrcodejs` | CDN (jsdelivr) | Génération du QR code côté client |
+
+### Dev & Outillage
+
+| Outil | Version | Rôle |
+|---|---|---|
+| `jest` | ^30.3.0 | Framework de tests |
+| `supertest` | ^7.2.2 | Tests d'intégration HTTP |
+| `nodemon` | ^3.1.14 | Rechargement automatique en développement |
+| Docker + Compose | - | Conteneurisation et déploiement |
 
 ---
 

@@ -1,0 +1,56 @@
+{
+  "version": "1.0",
+  "description": "Règles de détection SIEM — 3FA Speakeasy",
+  "rules": [
+    {
+      "id": "RULE-001",
+      "nom": "Brute Force mot de passe",
+      "description": "Trop de tentatives de connexion échouées sur un même email",
+      "evenement": "login_failed",
+      "seuil": 3,
+      "fenetre_secondes": 300,
+      "niveau": "HIGH",
+      "action": "ALERT"
+    },
+    {
+      "id": "RULE-002",
+      "nom": "Attaque OTP",
+      "description": "Plusieurs codes OTP incorrects soumis consécutivement",
+      "evenement": "otp_failed",
+      "seuil": 3,
+      "fenetre_secondes": 120,
+      "niveau": "HIGH",
+      "action": "ALERT"
+    },
+    {
+      "id": "RULE-003",
+      "nom": "Tentatives schéma suspectes",
+      "description": "Echecs répétés sur le schéma de points",
+      "evenement": "schema_failed",
+      "seuil": 3,
+      "fenetre_secondes": 120,
+      "niveau": "MEDIUM",
+      "action": "ALERT"
+    },
+    {
+      "id": "RULE-004",
+      "nom": "Email inexistant répété",
+      "description": "Tentatives répétées avec un email inconnu — énumération possible",
+      "evenement": "email_not_found",
+      "seuil": 5,
+      "fenetre_secondes": 300,
+      "niveau": "MEDIUM",
+      "action": "ALERT"
+    },
+    {
+      "id": "RULE-005",
+      "nom": "Inscription avec email existant",
+      "description": "Tentatives répétées d'inscription avec un email déjà utilisé",
+      "evenement": "register_duplicate",
+      "seuil": 3,
+      "fenetre_secondes": 300,
+      "niveau": "LOW",
+      "action": "LOG"
+    }
+  ]
+}

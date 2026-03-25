@@ -5,7 +5,18 @@
   "main": "index.js",
   "scripts": {
     "start": "nodemon index",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "jest --coverage --testTimeout=15000",
+    "test:watch": "jest --watch"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "coverageDirectory": "coverage",
+    "collectCoverageFrom": [
+      "index.js",
+      "services/*.js",
+      "config/*.js"
+    ],
+    "moduleNameMapper": {}
   },
   "keywords": [],
   "author": "",
@@ -16,11 +27,13 @@
     "express": "^5.2.1",
     "node-json-db": "^2.6.0",
     "speakeasy": "^2.0.0",
-    "uuid": "^13.0.0",
+    "uuid": "^9.0.1",
     "winston": "^3.19.0"
   },
   "devDependencies": {
+    "jest": "^30.3.0",
     "nodemon": "^3.1.14",
-    "pptxgenjs": "^4.0.1"
+    "pptxgenjs": "^4.0.1",
+    "supertest": "^7.2.2"
   }
 }

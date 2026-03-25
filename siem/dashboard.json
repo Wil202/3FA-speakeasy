@@ -1,0 +1,52 @@
+{
+  "version": "1.0",
+  "titre": "Dashboard SIEM — 3FA Speakeasy",
+  "description": "Tableau de bord de surveillance des événements de sécurité",
+  "widgets": [
+    {
+      "id": "W-001",
+      "titre": "Tentatives de connexion échouées",
+      "type": "compteur",
+      "source": "login_failed",
+      "periode": "1h",
+      "alerte_seuil": 10
+    },
+    {
+      "id": "W-002",
+      "titre": "Codes OTP incorrects",
+      "type": "compteur",
+      "source": "otp_failed",
+      "periode": "1h",
+      "alerte_seuil": 5
+    },
+    {
+      "id": "W-003",
+      "titre": "Echecs schéma de points",
+      "type": "compteur",
+      "source": "schema_failed",
+      "periode": "1h",
+      "alerte_seuil": 5
+    },
+    {
+      "id": "W-004",
+      "titre": "Alertes SIEM actives",
+      "type": "liste",
+      "source": "siem_alert",
+      "periode": "24h"
+    },
+    {
+      "id": "W-005",
+      "titre": "Connexions 3FA réussies",
+      "type": "compteur",
+      "source": "auth_success",
+      "periode": "24h"
+    },
+    {
+      "id": "W-006",
+      "titre": "Nouveaux comptes créés",
+      "type": "compteur",
+      "source": "register_success",
+      "periode": "24h"
+    }
+  ]
+}
