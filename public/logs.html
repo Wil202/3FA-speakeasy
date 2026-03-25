@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Logs — 3FA Speakeasy</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #e8eaf0;
+            margin: 0;
+            padding: 30px 20px;
+        }
+
+        .header {
+            max-width: 800px;
+            margin: 0 auto 20px auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .header h2 {
+            margin: 0;
+            color: #222;
+            font-size: 1.2rem;
+        }
+
+        .back-btn {
+            padding: 7px 16px;
+            background: #007BFF;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            font-family: Arial, sans-serif;
+        }
+
+        .back-btn:hover { background: #0056b3; }
+
+        .logs-box {
+            max-width: 800px;
+            margin: 0 auto;
+            background: #1a1a2e;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+        }
+
+        .log-line {
+            font-family: 'Courier New', monospace;
+            font-size: 0.82rem;
+            padding: 5px 0;
+            border-bottom: 1px solid #2a2a3e;
+            word-break: break-all;
+        }
+
+        .log-line:last-child { border-bottom: none; }
+
+        .log-info  { color: #4cc9f0; }
+        .log-warn  { color: #ffc107; }
+        .log-error { color: #f87171; }
+
+        .empty {
+            color: #555;
+            font-size: 0.85rem;
+            text-align: center;
+            padding: 30px 0;
+        }
+
+        .refresh-btn {
+            padding: 7px 16px;
+            background: #f2f2f2;
+            color: #333;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            font-family: Arial, sans-serif;
+        }
+
+        .count {
+            font-size: 0.78rem;
+            color: #888;
+            margin-bottom: 14px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2>Logs applicatifs</h2>
+    <div style="display:flex; gap:8px">
+        <button class="refresh-btn" onclick="loadLogs()">Actualiser</button>
+        <button class="back-btn" onclick="window.close()">Fermer</button>
+    </div>
+</div>
+
+<div class="logs-box">
+    <div class="count" id="count"></div>
+    <div id="logs-container"><div class="empty">Chargement...</div></div>
+</div>
+
+<script>
+    async function loadLogs() {
+        const res = await fetch('/api/logs')
+        const data = await res.json()
+
+        const container = document.getElementById('logs-container')
+        const count = document.getElementById('count')
+
+        if (data.logs.length === 0) {
+            container.innerHTML = '<div class="empty">Aucun log disponible.</div>'
+            count.textContent = ''
+            return
+        }
+
+        count.textContent = data.logs.length + ' entrées (du plus récent au plus ancien)'
+
+        container.innerHTML = data.logs.map(line => {
+            let cls = 'log-info'
+            if (line.includes('[WARN]'))  cls = 'log-warn'
+            if (line.includes('[ERROR]')) cls = 'log-error'
+            return '<div class="log-line ' + cls + '">' + line + '</div>'
+        }).join('')
+    }
+
+    window.onload = loadLogs
+</script>
+
+</body>
+</html>

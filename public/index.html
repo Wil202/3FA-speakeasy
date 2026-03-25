@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3FA Speakeasy</title>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: #ececec;
+            font-family: Arial, sans-serif;
+        }
+
+        .boite {
+            width: 360px;
+            margin: 55px auto;
+            background: #f9f9f9;
+            border: 1px solid #d4d4d4;
+            border-radius: 8px;
+            padding: 28px 26px 22px 26px;
+        }
+
+        .boite h2 {
+            text-align: center;
+            margin: 0 0 18px 0;
+            font-size: 1.25rem;
+            color: #111;
+            letter-spacing: 0.5px;
+        }
+
+        .onglets {
+            display: flex;
+            border-bottom: 2px solid #d0d0d0;
+            margin-bottom: 22px;
+        }
+
+        .onglets button {
+            flex: 1;
+            background: none;
+            border: none;
+            padding: 8px 0;
+            font-size: 0.88rem;
+            color: #888;
+            cursor: pointer;
+            font-family: Arial, sans-serif;
+        }
+
+        .onglets button.actif {
+            color: #111;
+            font-weight: bold;
+            border-bottom: 2px solid #111;
+            margin-bottom: -2px;
+        }
+
+        input {
+            display: block;
+            width: 100%;
+            padding: 9px 11px;
+            margin: 7px 0;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 0.88rem;
+            font-family: Arial, sans-serif;
+            background: #fff;
+            color: #111;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #555;
+        }
+
+        .btn-noir {
+            display: block;
+            width: 100%;
+            padding: 10px;
+            margin-top: 10px;
+            background: #111;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            font-family: Arial, sans-serif;
+        }
+
+        .btn-noir:hover { background: #333; }
+
+        .btn-gris {
+            display: block;
+            width: 100%;
+            padding: 9px;
+            margin-top: 8px;
+            background: #e8e8e8;
+            color: #222;
+            border: 1px solid #bbb;
+            border-radius: 4px;
+            font-size: 0.88rem;
+            cursor: pointer;
+            font-family: Arial, sans-serif;
+        }
+
+        .alerte {
+            padding: 7px 10px;
+            border-radius: 4px;
+            font-size: 0.82rem;
+            margin-bottom: 10px;
+            display: none;
+        }
+
+        .alerte.visible { display: block; }
+        .alerte.ok   { background: #d6f0d6; color: #1a5c1a; }
+        .alerte.nok  { background: #f5d5d5; color: #7a1010; }
+        .alerte.info { background: #ddeeff; color: #1a3a6a; }
+
+        .etiquette {
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: #222;
+            margin-bottom: 12px;
+        }
+
+        .progression {
+            display: flex;
+            justify-content: center;
+            gap: 7px;
+            margin-bottom: 18px;
+        }
+
+        .point {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #ccc;
+        }
+        .point.encours { background: #111; }
+        .point.fini { background: #888; }
+
+        .indice-schema {
+            font-size: 0.78rem;
+            color: #777;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+
+        .grille {
+            display: inline-grid;
+            grid-template-columns: repeat(3, 55px);
+            gap: 9px;
+            margin-bottom: 8px;
+        }
+
+        .noeud {
+            width: 55px;
+            height: 55px;
+            border-radius: 50%;
+            border: 2px solid #bbb;
+            background: #fff;
+            cursor: pointer;
+            font-size: 0.82rem;
+            font-weight: bold;
+            color: transparent;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .noeud:hover { border-color: #444; }
+
+        .noeud.choisi {
+            background: #222;
+            border-color: #222;
+            color: #fff;
+        }
+
+        .lien-reset {
+            background: none;
+            border: none;
+            color: #555;
+            font-size: 0.77rem;
+            text-decoration: underline;
+            cursor: pointer;
+            font-family: Arial, sans-serif;
+        }
+
+        .bloc-secret {
+            background: #ebebeb;
+            border-radius: 4px;
+            padding: 7px 9px;
+            font-size: 0.73rem;
+            color: #333;
+            word-break: break-all;
+            margin-bottom: 7px;
+            text-align: center;
+        }
+
+        .sous-titre {
+            display: block;
+            font-size: 0.72rem;
+            color: #999;
+            margin-bottom: 3px;
+        }
+
+        .etape { display: none; }
+        .etape.active { display: block; }
+
+        .contenu-onglet { display: none; }
+        .contenu-onglet.active { display: block; }
+
+        #dashboard {
+            display: none;
+            background: #ececec;
+            min-height: 100vh;
+            padding: 50px 20px;
+        }
+
+        #dashboard.visible { display: block; }
+
+        .dash-boite {
+            width: 480px;
+            margin: 0 auto;
+            background: #f9f9f9;
+            border: 1px solid #d4d4d4;
+            border-radius: 8px;
+            padding: 28px;
+        }
+
+        .dash-boite h2 { margin-top: 0; color: #111; font-size: 1.2rem; }
+
+        .dash-boite hr { border: none; border-top: 1px solid #ddd; margin: 16px 0; }
+
+        .liste-facteurs {
+            list-style: none;
+            padding: 0;
+            margin: 0 0 18px 0;
+        }
+
+        .liste-facteurs li {
+            padding: 6px 0;
+            font-size: 0.84rem;
+            color: #333;
+            border-bottom: 1px solid #ebebeb;
+        }
+
+        .liste-facteurs li:last-child { border-bottom: none; }
+
+        .check { color: #2a7a2a; font-weight: bold; margin-right: 6px; }
+
+        .btn-rouge {
+            display: block;
+            width: 100%;
+            padding: 10px;
+            background: #c0392b;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 0.88rem;
+            cursor: pointer;
+            margin-top: 8px;
+            font-family: Arial, sans-serif;
+        }
+
+        .btn-rouge:hover { background: #a93226; }
+
+        .qr-wrap { margin: 10px auto; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="boite">
+    <h2>3FA Speakeasy</h2>
+
+    <div class="onglets">
+        <button class="actif" id="btn-inscription" onclick="switchTab('inscription')">Inscription</button>
+        <button id="btn-connexion" onclick="switchTab('connexion')">Connexion</button>
+    </div>
+
+    <div id="tab-inscription" class="contenu-onglet active">
+
+        <div id="r-step1" class="etape active">
+            <div class="etiquette">Etape 1 — Informations</div>
+            <div id="r-msg1" class="alerte"></div>
+            <input type="email" id="r-email" placeholder="Adresse email" />
+            <input type="password" id="r-password" placeholder="Mot de passe (6 caractères min.)" />
+            <button class="btn-noir" onclick="registerStep1()">Créer le compte</button>
+        </div>
+
+        <div id="r-step2" class="etape">
+            <div class="etiquette">Etape 2 — Application OTP</div>
+            <div class="alerte info visible">Scannez ce QR code avec Google Authenticator ou Authy.</div>
+            <div class="qr-wrap" id="qr-box"></div>
+            <span class="sous-titre">ou saisissez manuellement :</span>
+            <div class="bloc-secret" id="r-secret"></div>
+            <span class="sous-titre">Votre identifiant utilisateur :</span>
+            <div class="bloc-secret" id="r-userid"></div>
+            <button class="btn-noir" onclick="goToStep('r-step3')">Suivant</button>
+        </div>
+
+        <div id="r-step3" class="etape">
+            <div class="etiquette">Etape 3 — Schéma de points</div>
+            <div id="r-msg3" class="alerte"></div>
+            <p class="indice-schema">Cliquez au moins 4 points dans l'ordre de votre choix</p>
+            <div style="text-align:center">
+                <div class="grille" id="grille-inscription"></div>
+            </div>
+            <br>
+            <button class="lien-reset" onclick="resetGrille('inscription')">Réinitialiser</button>
+            <button class="btn-noir" onclick="registerStep3()" style="margin-top:10px">Enregistrer</button>
+        </div>
+
+        <div id="r-step4" class="etape">
+            <div class="alerte ok visible">Inscription terminée. Vous pouvez vous connecter.</div>
+            <button class="btn-gris" onclick="switchTab('connexion')">Aller à la connexion</button>
+        </div>
+    </div>
+
+    <div id="tab-connexion" class="contenu-onglet">
+
+        <div class="progression">
+            <div class="point encours" id="pt1"></div>
+            <div class="point" id="pt2"></div>
+            <div class="point" id="pt3"></div>
+        </div>
+
+        <div id="l-step1" class="etape active">
+            <div class="etiquette">Facteur 1 — Mot de passe</div>
+            <div id="l-msg1" class="alerte"></div>
+            <input type="email" id="l-email" placeholder="Email" />
+            <input type="password" id="l-password" placeholder="Mot de passe" />
+            <button class="btn-noir" onclick="loginStep1()">Vérifier</button>
+        </div>
+
+        <div id="l-step2" class="etape">
+            <div class="etiquette">Facteur 2 — Code OTP</div>
+            <div id="l-msg2" class="alerte"></div>
+            <input type="text" id="l-token" placeholder="Code à 6 chiffres" maxlength="6"
+                oninput="document.getElementById('l-msg2').className='alerte'" />
+            <button class="btn-noir" onclick="loginStep2()">Valider</button>
+        </div>
+
+        <div id="l-step3" class="etape">
+            <div class="etiquette">Facteur 3 — Schéma de points</div>
+            <div id="l-msg3" class="alerte"></div>
+            <p class="indice-schema">Reproduisez votre schéma dans le même ordre</p>
+            <div style="text-align:center">
+                <div class="grille" id="grille-connexion"></div>
+            </div>
+            <br>
+            <button class="lien-reset" onclick="resetGrille('connexion')">Réinitialiser</button>
+            <button class="btn-noir" onclick="loginStep3()" style="margin-top:10px">Valider</button>
+        </div>
+
+        <div id="l-step4" class="etape"></div>
+    </div>
+</div>
+
+<div id="dashboard">
+    <div class="dash-boite">
+        <h2>Espace personnel</h2>
+        <p style="font-size:0.88rem; color:#444; margin:4px 0">
+            Connecté : <strong id="dash-email"></strong>
+        </p>
+        <p style="font-size:0.75rem; color:#999; margin:4px 0">ID : <span id="dash-userid"></span></p>
+        <p style="font-size:0.75rem; color:#999; margin:4px 0" id="dash-clock"></p>
+
+        <hr>
+
+        <p style="font-size:0.85rem; font-weight:bold; margin-bottom:8px; color:#222">Authentification validée :</p>
+        <ul class="liste-facteurs">
+            <li><span class="check">✓</span>Mot de passe</li>
+            <li><span class="check">✓</span>Code OTP (TOTP)</li>
+            <li><span class="check">✓</span>Schéma de points</li>
+        </ul>
+
+        <button class="btn-gris" onclick="window.open('/logs.html', '_blank')">Voir les logs</button>
+        <button class="btn-rouge" onclick="logout()">Se déconnecter</button>
+    </div>
+</div>
+
+<script>
+    var currentUserId = null
+    var currentEmail = null
+    var patternInscription = []
+    var patternConnexion = []
+    var timerHorloge = null
+
+    function showMsg(id, texte, type) {
+        var el = document.getElementById(id)
+        el.className = 'alerte visible ' + type
+        el.textContent = texte
+    }
+
+    function goToStep(stepId) {
+        var parent = document.getElementById(stepId).parentElement
+        var etapes = parent.querySelectorAll('.etape')
+        for (var i = 0; i < etapes.length; i++) {
+            etapes[i].classList.remove('active')
+        }
+        document.getElementById(stepId).classList.add('active')
+    }
+
+    function switchTab(tab) {
+        document.getElementById('btn-inscription').classList.remove('actif')
+        document.getElementById('btn-connexion').classList.remove('actif')
+        document.getElementById('tab-inscription').classList.remove('active')
+        document.getElementById('tab-connexion').classList.remove('active')
+
+        if (tab === 'inscription') {
+            document.getElementById('btn-inscription').classList.add('actif')
+            document.getElementById('tab-inscription').classList.add('active')
+        } else {
+            document.getElementById('btn-connexion').classList.add('actif')
+            document.getElementById('tab-connexion').classList.add('active')
+            resetConnexion()
+        }
+    }
+
+    function resetConnexion() {
+        var steps = ['l-step1','l-step2','l-step3','l-step4']
+        for (var i = 0; i < steps.length; i++) {
+            document.getElementById(steps[i]).classList.remove('active')
+        }
+        document.getElementById('l-step1').classList.add('active')
+        document.getElementById('l-email').value = ''
+        document.getElementById('l-password').value = ''
+        document.getElementById('l-token').value = ''
+        resetGrille('connexion')
+        majPoints(1)
+        currentUserId = null
+    }
+
+    function majPoints(etape) {
+        var pts = [document.getElementById('pt1'), document.getElementById('pt2'), document.getElementById('pt3')]
+        for (var i = 0; i < pts.length; i++) {
+            pts[i].className = 'point'
+            if (i + 1 < etape) pts[i].className = 'point fini'
+            else if (i + 1 == etape) pts[i].className = 'point encours'
+        }
+    }
+
+    function construireGrille(idGrille, contexte) {
+        var grille = document.getElementById(idGrille)
+        grille.innerHTML = ''
+        for (var i = 0; i < 9; i++) {
+            var noeud = document.createElement('div')
+            noeud.className = 'noeud'
+            noeud.dataset.index = i
+            noeud.onclick = function() {
+                var idx = parseInt(this.dataset.index)
+                var pattern = contexte === 'inscription' ? patternInscription : patternConnexion
+                if (pattern.indexOf(idx) !== -1) return
+                pattern.push(idx)
+                this.classList.add('choisi')
+                this.textContent = pattern.length
+            }
+            grille.appendChild(noeud)
+        }
+    }
+
+    function resetGrille(contexte) {
+        if (contexte === 'inscription') {
+            patternInscription = []
+            construireGrille('grille-inscription', 'inscription')
+        } else {
+            patternConnexion = []
+            construireGrille('grille-connexion', 'connexion')
+        }
+    }
+
+    async function registerStep1() {
+        var email = document.getElementById('r-email').value.trim()
+        var password = document.getElementById('r-password').value.trim()
+
+        if (!email || !email.includes('@')) {
+            showMsg('r-msg1', 'Email invalide.', 'nok')
+            return
+        }
+        if (password.length < 6) {
+            showMsg('r-msg1', 'Mot de passe trop court.', 'nok')
+            return
+        }
+
+        var res = await fetch('/api/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email, password: password })
+        })
+        var data = await res.json()
+
+        if (!res.ok) {
+            showMsg('r-msg1', data.message, 'nok')
+            return
+        }
+
+        currentUserId = data.id
+        document.getElementById('r-userid').textContent = data.id
+        document.getElementById('r-secret').textContent = data.secret
+
+        document.getElementById('qr-box').innerHTML = ''
+        new QRCode(document.getElementById('qr-box'), {
+            text: data.otpauth_url,
+            width: 148,
+            height: 148
+        })
+
+        construireGrille('grille-inscription', 'inscription')
+        goToStep('r-step2')
+    }
+
+    async function registerStep3() {
+        if (patternInscription.length < 4) {
+            showMsg('r-msg3', 'Minimum 4 points requis.', 'nok')
+            return
+        }
+
+        var res = await fetch('/api/register-schema', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: currentUserId, sequence: patternInscription })
+        })
+        var data = await res.json()
+
+        if (!res.ok) {
+            showMsg('r-msg3', data.message, 'nok')
+            return
+        }
+
+        goToStep('r-step4')
+    }
+
+    async function loginStep1() {
+        var email = document.getElementById('l-email').value.trim()
+        var password = document.getElementById('l-password').value.trim()
+
+        if (!email || !password) {
+            showMsg('l-msg1', 'Remplissez les deux champs.', 'nok')
+            return
+        }
+
+        var res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email, password: password })
+        })
+        var data = await res.json()
+
+        if (!res.ok) {
+            showMsg('l-msg1', data.message, 'nok')
+            return
+        }
+
+        currentUserId = data.userId
+        currentEmail = email
+        majPoints(2)
+        goToStep('l-step2')
+    }
+
+    async function loginStep2() {
+        var token = document.getElementById('l-token').value.trim()
+        if (token.length !== 6) {
+            showMsg('l-msg2', 'Le code fait 6 chiffres.', 'nok')
+            return
+        }
+
+        var res = await fetch('/api/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: currentUserId, token: token })
+        })
+        var data = await res.json()
+
+        if (!res.ok) {
+            showMsg('l-msg2', data.message, 'nok')
+            return
+        }
+
+        construireGrille('grille-connexion', 'connexion')
+        majPoints(3)
+        goToStep('l-step3')
+    }
+
+    async function loginStep3() {
+        if (patternConnexion.length < 4) {
+            showMsg('l-msg3', 'Minimum 4 points requis.', 'nok')
+            return
+        }
+
+        var res = await fetch('/api/verify-schema', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: currentUserId, sequence: patternConnexion })
+        })
+        var data = await res.json()
+
+        if (!res.ok) {
+            showMsg('l-msg3', data.message, 'nok')
+            resetGrille('connexion')
+            return
+        }
+
+        afficherDashboard()
+    }
+
+    function afficherDashboard() {
+        document.querySelector('.boite').style.display = 'none'
+        document.getElementById('dashboard').classList.add('visible')
+        document.getElementById('dash-email').textContent = currentEmail
+        document.getElementById('dash-userid').textContent = currentUserId
+
+        timerHorloge = setInterval(function() {
+            document.getElementById('dash-clock').textContent = new Date().toLocaleTimeString('fr-FR')
+        }, 1000)
+        document.getElementById('dash-clock').textContent = new Date().toLocaleTimeString('fr-FR')
+    }
+
+    function logout() {
+        clearInterval(timerHorloge)
+        document.querySelector('.boite').style.display = 'block'
+        document.getElementById('dashboard').classList.remove('visible')
+        switchTab('connexion')
+    }
+
+    construireGrille('grille-inscription', 'inscription')
+    construireGrille('grille-connexion', 'connexion')
+</script>
+
+</body>
+</html>
